@@ -1,26 +1,25 @@
-models:
-  - name: supplies
-    description: |
-      Supplies dimension table. The grain of the table is one row per supply and product combination.
-    semantic_model:
-      enabled: true
-    columns:
-      - name: supply_uuid
-        entity:
-          type: primary
-          name: supply
-      - name: supply_id
-        dimension:
-          type: categorical
-      - name: product_id
-        dimension:
-          type: categorical
-      - name: supply_name
-        dimension:
-          type: categorical
-      - name: supply_cost
-        dimension:
-          type: categorical
-      - name: is_perishable_supply
-        dimension:
-          type: categorical
+# Named for the business concept, not the model it reads: `products`, not
+# `stg_products`. The README explains why the marts layer holds datasets, not models.
+semantics:
+  datasets:
+    - name: supplies
+      label: Supplies
+      description: What each product is made from. One row per supply and product combination.
+      source: ref('stg_supplies')
+      key: [supply_uuid]
+      relationships:
+        - name: product
+          label: Product
+          description: The product this supply goes into.
+          target: products
+          key: [{ name: product_id, expr: product_id }]
+          always_matches: true
+      calculations:
+        - name: supply_cost_total
+          label: Supply Cost
+          description: Sum of supply cost.
+          expr: SUM(supply_cost)
+        - name: perishable_supply_cost
+          label: Perishable Supply Cost
+          description: Sum of supply cost for perishable supplies only.
+          expr: SUM(supply_cost) FILTER (WHERE is_perishable_supply)

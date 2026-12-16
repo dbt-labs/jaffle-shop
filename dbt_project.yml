@@ -5,7 +5,7 @@ version: "3.0.0"
 require-dbt-version: ">=2.0.0"
 
 dbt-cloud:
-  project-id: 275557 # Put your project id here
+  #project-id: 275557 # Put your project id here
 
 profile: default # Put your profile here
 
@@ -23,13 +23,32 @@ clean-targets:
 
 seeds:
   jaffle_shop:
-    +schema: raw
+    # Snowflake's ANALYTICS.RAW is shared and has other projects' raw_* tables: seed beside our own models.
+    +schema: "{{ target.schema ~ '_raw' if target.type == 'snowflake' else 'raw' }}"
     jaffle-data:
-      +enabled: "{{ var('load_source_data', false) }}"
+      +enabled: true
 
 models:
   jaffle_shop:
     staging:
       +materialized: view
-    marts:
+    # Infrastructure models with no upstream, e.g. the date spine.
+    utilities:
       +materialized: table
+    # Aggregate tables rolled up from the semantic layer, written in MetricFlow
+    # SQL. The only models downstream of the semantic layer rather than upstream.
+    rollups:
+      +materialized: table
+
+vars:
+  # The semantic layer is written natively in the MetricFlow v2 spec, so there
+  # is nothing for the v1 converter to do.
+  metricflow_convert_legacy: false
+  metricflow_publish: false
+  # MetricFlow runs from the released sidecar: `pip install 'dbt-metricflow-sql[sidecar]'`.
+  # Set `metricflow_server` to override that with a local build, e.g. a checkout's
+  # `metricflow-serve`.
+
+flags:
+  beta_features:
+    metricflow_v2: true

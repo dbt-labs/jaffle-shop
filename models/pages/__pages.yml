@@ -1,0 +1,5 @@
+semantics:
+  # A page for every markdown file beside this one. Each is named by its path
+  # without `.md`, e.g. `glossary`, unless its frontmatter names it.
+  pages:
+    - path: "*.md"

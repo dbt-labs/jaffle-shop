@@ -1,0 +1,79 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# Why `customer` is an entity, and nothing else in this project is.
+#
+# This is the only entity in the jaffle shop. Products, locations, supplies and
+# the calendar are all reached through plain dataset relationships instead. That
+# asymmetry is deliberate, and it is the modeling decision this file exists to
+# illustrate.
+#
+# You do NOT need an entity to translate v1. v1's `entity: {type: primary}` /
+# `{type: foreign}` pair maps perfectly well onto a dataset relationship:
+#
+#     # on the orders dataset — no entity involved
+#     - name: customer
+#       target: customers                              # the mart, directly
+#       key: [{ name: customer_id, expr: customer_id }]
+#
+# That compiles to the same join and gives you `customer.customer_name` and
+# `customer.customer_type` to group by. If parity is all you want, stop there.
+#
+# Reach for an entity when one of these is true:
+#
+#   1. The concept outgrows one table. An entity composes many datasets behind
+#      one key, so loyalty tiers, support history and marketing attribution can
+#      each be added as a `source` here — in their own file, by their own team —
+#      and every dataset already pointing at `customer` picks them up for free.
+#      A query only joins the sources it actually reads.
+#   2. You want names that outlive the schema. Attributes rename the physical
+#      columns: `customer.name`, not `customer.customer_name`. Rename the column
+#      in the mart and consumers do not notice.
+#   3. Several facts must agree on the concept. The `sales` constellation's
+#      `customer` role is `REF(customer)`, and orders, order_items and customers
+#      all implement it, so a metric from any of them slices the same way.
+#
+# A plain dataset relationship is the right call when the concept IS the table
+# and always will be — which is why `locations` stays a dataset. Here the
+# entity already has two sources, so it is buying all three. That is a
+# judgement about where the project is heading, and a reasonable team could
+# decide otherwise.
+# ─────────────────────────────────────────────────────────────────────────────
+semantics:
+  entities:
+    - name: customer
+      label: Customer
+      description: A jaffle shop customer.
+      key:
+        - name: id
+          datatype: VARCHAR
+      sources:
+        # Two sources, which is the point of an entity: `name` comes from
+        # customers, the rest from orders. A query joins only the sources it
+        # actually reads.
+        - dataset: customers
+          on: customer_id = :id
+        # A source must match one row per key, and orders has one per order.
+        # Each of its customer fields is a window, the same on every order of
+        # a customer, so the first order stands for the customer. Without the
+        # condition every order matches, and metrics grouped by these
+        # attributes are silently multiplied.
+        - dataset: orders
+          on: customer_id = :id AND customer_order_number = 1
+      attributes:
+        - name: name
+          label: Customer Name
+          description: The customer's full name.
+          expr: customers.customer_name
+        # Aggregates over a customer's orders, read as attributes you group
+        # by. The marts materialised them; here they are windows on orders.
+        - name: type
+          label: Customer Type
+          description: "'new' if the customer has only placed one order, else 'returning'."
+          expr: orders.customer_type
+        - name: first_ordered_at
+          label: First Ordered At
+          description: When the customer placed their first order.
+          expr: orders.first_ordered_at
+        - name: last_ordered_at
+          label: Last Ordered At
+          description: When the customer placed their most recent order.
+          expr: orders.last_ordered_at

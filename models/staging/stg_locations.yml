@@ -7,6 +7,12 @@ models:
         data_tests:
           - not_null
           - unique
+      - name: location_name
+        description: The name of the jaffle shop.
+      - name: tax_rate
+        description: The sales tax rate applied at this location.
+      - name: opened_date
+        description: The date the location opened.
 
 unit_tests:
   - name: test_does_location_opened_at_trunc_to_date

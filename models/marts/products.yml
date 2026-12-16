@@ -1,29 +1,25 @@
-models:
-  - name: products
-    description: |
-      Product dimension table. The grain of the table is one row per product.
-    semantic_model:
-      enabled: true
-    columns:
-      - name: product_id
-        entity:
-          type: primary
-          name: product
-      - name: product_name
-        dimension:
-          type: categorical
-      - name: product_type
-        dimension:
-          type: categorical
-      - name: product_description
-        dimension:
-          type: categorical
-      - name: is_food_item
-        dimension:
-          type: categorical
-      - name: is_drink_item
-        dimension:
-          type: categorical
-      - name: product_price
-        dimension:
-          type: categorical
+# Named for the business concept, not the model it reads: `products`, not
+# `stg_products`. The README explains why the marts layer holds datasets, not models.
+semantics:
+  datasets:
+    - name: products
+      label: Products
+      description: The jaffle menu. One row per product.
+      source: ref('stg_products')
+      key: [product_id]
+      relationships:
+        # One-to-many: a product is made from several supplies.
+        - name: supplies
+          label: Supplies
+          description: The supplies this product is made from.
+          target: supplies
+          key: [{ name: product_id, expr: product_id }]
+      calculations:
+        - name: product_count
+          label: Products
+          description: Count of distinct products.
+          expr: COUNT(DISTINCT product_id)
+        - name: average_price
+          label: Average Price
+          description: Average menu price across products.
+          expr: AVG(product_price)

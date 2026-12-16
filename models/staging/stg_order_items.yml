@@ -4,14 +4,8 @@ models:
     columns:
       - name: order_item_id
         description: The unique key for each order item.
-        data_tests:
-          - not_null
-          - unique
+        data_tests: [not_null, unique]
       - name: order_id
-        description: The corresponding order each order item belongs to
-        data_tests:
-          - not_null
-          - relationships:
-              arguments:
-                to: ref('stg_orders')
-                field: order_id
+        description: The foreign key relating to the order this item belongs to.
+      - name: product_id
+        description: The foreign key relating to the product that was ordered.

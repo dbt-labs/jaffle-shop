@@ -6,7 +6,14 @@ env
 target/
 dbt_packages/
 logs/
+
+# Ignored so a credential pasted in here can never be committed. Copy the committed
+# profiles.yml.example to profiles.yml to get the local DuckDB target.
 profiles.yml
+
+# Local DuckDB warehouse, rebuilt by `dbt build`.
+*.duckdb
+*.duckdb.wal
 
 .DS_Store
 
@@ -15,3 +22,6 @@ profiles.yml
 .ruff_cache
 __pycache__
 dbt_internal_packages/
+
+# Local venv holding the pinned MetricFlow sidecar (scripts/sidecar.sh).
+.sidecar/

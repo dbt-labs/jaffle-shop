@@ -1,297 +1,332 @@
-# 🥪 The Jaffle Shop 🦘
+# 🥪 The Jaffle Shop, in MetricFlow v2
 
-This is a sandbox project for exploring the basic functionality and latest features of dbt. It's based on a fictional restaurant called the Jaffle Shop that serves [jaffles](https://en.wikipedia.org/wiki/Pie_iron).
-
-This README will guide you through setting up the project on dbt Cloud. Working through this example should give you a good sense of how dbt Cloud works and what's involved with setting up your own project. We'll also _optionally_ cover some intermediate topics like setting up Environments and Jobs in dbt Cloud, working with a larger dataset, and setting up pre-commit hooks if you'd like.
-
-> [!NOTE]
-> **The `main` branch requires dbt v2.0.0 and higher** (`require-dbt-version: ">=2.0.0"` in `dbt_project.yml`). It uses the latest Semantic Layer YAML spec, with semantic models embedded in model YAML files, `type: simple` metrics replacing measures, and `type_params` promoted to top-level keys. If you're looking for the legacy project using the legacy YAML semantic layer spec, check out the [`jaffle-shop-old`](../../tree/jaffle-shop-old) branch.
+A worked example of the **MetricFlow v2 semantic layer spec**, built on the familiar
+[Jaffle Shop](https://github.com/dbt-labs/jaffle-shop) dataset — a fictional restaurant that sells
+[jaffles](https://en.wikipedia.org/wiki/Pie_iron) and beverages.
 
 > [!NOTE]
-> This project is geared towards folks learning dbt Cloud with a cloud warehouse. If you're brand new to dbt, we recommend starting with the [dbt Learn](https://learn.getdbt.com/) platform. It's a free, interactive way to learn dbt, and it's a great way to get started if you're new to the tool. If you just want to try dbt locally as quickly as possible without setting up a data warehouse check out [`jaffle_shop_duckdb`](https://github.com/dbt-labs/jaffle_shop_duckdb).
+> **MetricFlow v2 on the dbt platform is in private preview.** This repo shows what a project
+> looks like in the v2 spec. Onboarding onto the dbt platform isn't open yet, so the repo doesn't
+> include setup instructions. To join the private preview, email
+> [zachary.mandell@dbtlabs.com](mailto:zachary.mandell@dbtlabs.com).
 
-Ready to go? Grab some water and a nice snack, and let's dig in!
+## Contents
 
-<div>
- <a href="https://www.loom.com/share/a90b383eea594a0ea41e91af394b2811?t=0&sid=da832f06-c08e-43e7-acae-a2a3d8d191bd">
-   <p>Welcome to the Jaffle Shop - Watch Intro Video</p>
- </a>
- <a href="https://www.loom.com/share/a90b383eea594a0ea41e91af394b2811?t=0&sid=da832f06-c08e-43e7-acae-a2a3d8d191bd">
-   <img style="max-width:300px;" src="https://cdn.loom.com/sessions/thumbnails/a90b383eea594a0ea41e91af394b2811-with-play.gif">
- </a>
-</div>
+1. [Introducing MFv2 concepts](#introducing-mfv2-concepts)
+2. [How the project is laid out](#how-the-project-is-laid-out)
+3. [MFv1 vs MFv2, measured](#mfv1-vs-mfv2-measured)
+4. [Queries worth trying](#queries-worth-trying)
+5. [Modeling choices and limits](#modeling-choices-and-limits)
+6. [The glossary](#the-glossary)
+7. [Join the private preview](#join-the-private-preview)
 
-## Table of contents
+## Introducing MFv2 concepts
 
-1. [Prerequisites](#-prerequisites)
-2. [Create new repo from template](#-create-new-repo-from-template)
-3. [Platform setup](#%EF%B8%8F-platform-setup)
-   1. [dbt Cloud IDE](#%EF%B8%8F-dbt-cloud-ide-most-beginner-friendly)
-   2. [dbt CLI](#-dbt-cli-if-you-prefer-to-work-locally)
-   3. [Load the data](#-load-the-data)
-4. [Project setup](#%EF%B8%8F-project-setup)
-5. [Going further](#-going-further)
-   1. [Setting up dbt Cloud Environments and Jobs](#%EF%B8%8F-setting-up-dbt-cloud-environments-and-jobs)
-      1. [Creating an Environment](#-creating-an-environment)
-      2. [Creating a Job](#%EF%B8%8F-creating-a-job)
-      3. [Explore your DAG](#%EF%B8%8F-explore-your-dag)
-   2. [Working with a larger dataset](#-working-with-a-larger-dataset)
-      1. [Load the data from S3](#-load-the-data-from-s3)
-      2. [Generate via `jafgen` and seed the data with dbt Core](#-generate-via-jafgen-and-seed-the-data-with-dbt-core)
-   3. [Pre-commit and SQLFluff](#-pre-commit-and-sqlfluff)
+### Three table-like concepts
 
-## 💾 Prerequisites
+MetricFlow v2 is built from three table-like things. You query all of them with SQL.
 
-- A dbt Cloud account
-- A data warehouse (BigQuery, Snowflake, Redshift, Databricks, or Postgres) with adequate permissions to create a fresh database for this project and run dbt in it
-- _Optional_ Python 3.9 or higher (for generating synthetic data with `jafgen`)
+| Concept | What it is | Here |
+| --- | --- | --- |
+| **Dataset** | A table layered with virtual columns: `columns`, `calculations`, `relationships`. Here they read the staging models. | `orders`, `order_items`, `customers`, `products`, `supplies`, `locations`, `calendar` |
+| **Entity** | A virtual wide table composed from many datasets, so one business concept can span tables and teams. | `customer` |
+| **Constellation** | A virtual union of fact datasets, merged on common `roles` and queried as one table. | `sales` |
 
-## 📓 Create new repo from template
+Plus **pages**: markdown published alongside the layer, so agents and BI tools get the business
+context that doesn't fit on any single metric. There is one — the
+[glossary](models/pages/glossary.md) — and it is about the jaffle shop, not about the spec.
 
-1. <details>
-   <summary>Click the green "Use this template" button at the top of the page to create a new repository from this template.</summary>
+### Mapping MFv1 to MFv2 concepts
 
-   ![Click 'Use this template'](/.github/static/use-template.gif)
-   </details>
+The canonical mapping:
 
-2. Follow the steps to create a new repository. You can choose to only copy the `main` branch for simplicity, or take advantage of the Write-Audit-Publish (WAP) flow we use to maintain the project and copy all branches (which will include `main` and `staging` along with any active feature branches). Either option is fine!
+| MetricFlow v1 | MetricFlow v2 |
+| --- | --- |
+| Semantic model | Dataset |
+| Dimension | Column, or a row-level calculation, including a window for an attribute a mart used to compute (`customer_type`) |
+| Measure | Aggregate calculation |
+| Entity (a join key) | Relationship |
+| Metric | Constellation metric |
+| `metric_time` | A constellation role |
+| Saved query | `metricflow: true` model |
 
-> [!TIP]
-> In a setup that follows a WAP flow, you have a `main` branch that serves production data (like downstream dashboards) and is tied to a Production Environment in dbt Cloud, and a `staging` branch that serves a clone of that data and is tied to a Staging Environment in dbt Cloud. You then branch off of `staging` to add new features or fix bugs, and merge back into `staging` when you're done. When you're ready to deploy to production, you merge `staging` into `main`. Staging is meant to be more-or-less a mirror of production, but safe to test breaking changes, so you can verify changes in a production-like environment before deploying them fully. You _write_ to `staging`, _audit_ in `staging`, and _publish_ to `main`.
+**"Entity" changes meaning**, which is the row most likely to trip someone up. In v1 an entity
+is a join key. In v2 it is a concept assembled from several datasets, which you can query like
+a wide table. v1's entities become *relationships* here; v2's `customer` entity is a different
+thing that v1 had no name for.
 
-## 🏗️ Platform setup
+And the concepts v2 adds, with nothing to map from in v1:
 
-1. Create a logical database in your data warehouse for the Jaffle Shop project. We recommend using the name `jaffle_shop` for consistency with the project. This looks different on different platforms (for instance on BigQuery this constitutes creating a new _project_, on Snowflake this is achieved via `create database jaffle_shop;`, and if you're running Postgres locally you can probably skip this). If you're not sure how to do this, we recommend checking out the [Quickstart Guide for your data platform in the dbt Docs](https://docs.getdbt.com/guides).
+| New in v2 | What it does |
+| --- | --- |
+| Constellation | A curated set of metrics over several datasets, which a BI tool sees as one table |
+| Fact | A dataset's entry in a constellation, saying how that dataset fills each role |
+| Role | A dimension the constellation's facts share and its metrics group by; v1's `metric_time` becomes one |
+| Entity, in the v2 sense | One concept assembled from several teams' datasets, with attributes and optional validity windows |
+| Imports | Combine constellations into a view for an audience, choosing which fields it exposes |
+| Constellation permissions | Share aggregates with groups that can't read the row-level datasets |
 
-2. Set up a dbt Cloud account (if you don't have one already, if you do, just create a new project) and follow Step 4 in the [Quickstart Guide for your data platform](https://docs.getdbt.com/guides), to connect your platform to dbt Cloud. Make sure the user you configure for your connections has [adequate database permissions to run dbt](https://docs.getdbt.com/reference/database-permissions/about-database-permissions) in the `jaffle_shop` database.
+In this project: `sales` is the constellation, its facts are `orders`, `order_items` and
+`locations`, and its roles are `ordered_at`, `ordered_on`, `customer`,
+`location` and `product`. Imports and constellation permissions aren't used.
 
-3. Choose the repo you created in Step 1 of the **Create new repo from template** section as the repository for your dbt Project's codebase.
+**What changed for callers.** Of v1's 23 metrics, **13 keep their name and meaning**. The rest
+moved rather than vanished:
 
-<img width="500" alt="Repo selection in dbt Cloud" src="https://github.com/dbt-labs/jaffle-shop/assets/91998347/daac5bbc-097c-4d57-9628-0c85d348e4a4">
+- **Eight are now query-time SQL**, because each was another metric plus a transformation:
+  `food_revenue`, `drink_revenue`, `food_revenue_pct`, `drink_revenue_pct`, `lifetime_spend`,
+  `lifetime_spend_pretax`, `count_lifetime_orders` and `average_order_value`. The
+  [glossary](models/pages/glossary.md) shows how to write each one, and `models/rollups/`
+  materialises them.
+- **Two moved to dataset calculations** and are queried from `order_items` rather than `sales`:
+  `cumulative_revenue` and `revenue_growth_mom`. A constellation can't hold a window at query
+  grain.
+- **One is new**: `subtotal`, the pre-tax figure at order grain.
 
-### 🏁 Checkpoint
+`customers` keeps its name and meaning, and gains a breakdown: it is counted at each customer's
+first order, so it also slices by the shop of that order. v1's customers model had no location.
 
-The following should now be done:
+Where a calculation would have collided with the column it reads, the calculation took a new
+name and the metric kept v1's — `SUM(order_total)` is the calculation `order_total_amount`,
+exposed as the metric `order_total`.
 
-- dbt Cloud connected to your warehouse
-- Your copy of this repo set up as the codebase
-- dbt Cloud and the codebase pointed at a fresh database or project in your warehouse to work in
+One thing genuinely changed shape. v1's `offset_window: 1 month` was grain-independent, while a
+v2 window must be grouped by the key it orders on. So there is both a `cumulative_revenue`
+(by day) and a `cumulative_revenue_by_month`, and `revenue_growth_mom` requires
+`GROUP BY ordered_on.month`.
 
-You're now ready to start developing with dbt Cloud! Choose a path below (either the [dbt Cloud IDE](<#dbt-cloud-ide-(most-beginner-friendly)>) or the [dbt CLI](<#dbt-cli-(if-you-prefer-to-work-locally)>) to get started.
+## How the project is laid out
 
-### 😶‍🌫️ dbt Cloud IDE (most beginner friendly)
-
-1. Click `Develop` in the dbt Cloud nav bar. You should be prompted to run a `dbt deps`, which you should do. This will install the dbt packages configured in the `packages.yml` file.
-
-### 💽 dbt CLI (if you prefer to work locally)
-
-1. Run `git clone [new repo git link]` (or `gh repo clone [repo owner]/[new repo name]` if you prefer GitHub's excellent CLI) to clone your new repo from the first step of the **Create new repo from template** section to your local machine.
-
-2. Install dbt locally:
-
-   ```bash
-   python3 -m pip install dbt
-   ```
-
-3. [Set up a `profiles.yml`](https://docs.getdbt.com/docs/core/connect-data-platform/connection-profiles#connecting-to-your-warehouse-using-the-command-line) with your warehouse connection details, and add a top-level `profile` key to `dbt_project.yml` pointing at it, e.g. `profile: my-profile-name`.
-
-### 📊 Load the data
-
-There are a few ways to load the data for the project:
-
-- **Using the sample data in the repo**. Seeds are static data files in CSV format that dbt will upload, usually for reference models, like US zip codes mapped to country regions for example, but in this case the feature is hacked to do some data ingestion. This is not what seeds are meant to be used for (dbt is not a data loading tool), but it's useful for this project to give you some data to get going with quickly. Run the command below and when it's done either delete the `seeds/jaffle-data` folder, remove `jaffle-data` config from the `dbt_project.yml`, or ideally, both.
-
-```bash
-dbt seed --full-refresh --vars '{"load_source_data": true}'
+```
+models/
+├── staging/          stg_* — the only models that touch raw data
+├── marts/            datasets: the semantic layer, reading the models above
+├── utilities/        calendar — the date spine
+├── entities/         customer
+├── constellations/   sales
+├── rollups/          aggregate tables written in MetricFlow SQL
+└── pages/            glossary.md — jaffle shop context, published with the layer
 ```
 
-- **Load the data via S3**. If you'd prefer a larger dataset (6 years instead of 1), and are working via the dbt Cloud IDE and your platform's web interface, you can also copy the data from a public S3 bucket to your warehouse into a schema called `raw` in your `jaffle_shop` database. [This is discussed here](#-load-the-data-from-s3).
+Datasets live in `models/marts/`. It is the layer marts always were, business concepts built on
+staging, but as datasets the engine joins and aggregates at query time rather than tables built
+ahead of time. So the folder keeps the familiar name, and holds no models.
 
-- **Generate a larger dataset on the command line**. If you're working with the dbt CLI locally and comfortable with command line basics, you can generate as many years of data as you'd like (up to 10) to load into your warehouse. [This is discussed here](#-generate-via-jafgen-and-seed-the-data-with-dbt-core).
+Each is a `semantics.datasets` entry with `source: ref('stg_...')`, rather than inline on the
+model. That is deliberate: a dataset is named for the business concept, and an inline dataset
+takes the model's name — you would get `stg_orders`, not `orders`.
 
-## 👷🏻‍♀️ Project setup
+Objects can be split across files and merged, so another team can add sources to `customer` or
+metrics to `sales` without touching these files.
 
-Once your development platform of choice and dependencies are set up, use the following steps to get the project ready for whatever you'd like to do with it.
+Two folders are worth calling out:
 
-1. Run a `dbt build` to build the project.
+- **`utilities/calendar`** is an ordinary model. v2 has no `time_spine` config — a spine is just a
+  dataset with a complete set of values for a domain, which other datasets hold a relationship to.
+- **`rollups/`** holds the only models *downstream* of the semantic layer. Everything else feeds
+  into it; these read from it.
 
-### 🏁 Checkpoint
+## MFv1 vs MFv2, measured
 
-The following should now be done:
+The same project, the same metrics, the same numbers — expressed in each spec. Counted from
+the `v1-converted` branch, which holds the same project in the v1 spec. Comments excluded.
 
-- Synthetic data loaded into your warehouse
-- Development environment set up and ready to go
-- The project built and tested
+| | MFv1 | MFv2 | |
+| --- | ---: | ---: | --- |
+| business dbt models | 12 | **6** | the mart models are gone, and marts are datasets now; only staging remains |
+| lines of model SQL | 246 | **104** | −58%, all of it pre-joining and pre-aggregation |
+| metrics defined | 23 | **14** | filters, ratios and grains are query-time SQL now |
+| semantic objects | 6 semantic models | 7 datasets, 1 entity, 1 constellation | |
+| YAML in `models/`, structure | 501 | **439** | −12% |
+| YAML in `models/`, labels + descriptions | 97 | 212 | a choice this repo makes, not a requirement |
+| materialised queries | 3 `saved_queries` | 3 `metricflow=true` models | |
 
-You're free to explore the Jaffle Shop from here, or if you want to learn more about [setting up Environment and Jobs](#%EF%B8%8F-setting-up-dbt-cloud-environments-and-jobs), [generating a larger dataset](#-working-with-a-larger-dataset), or [setting up pre-commit hooks](#-pre-commit-and-sqlfluff) to standardize formatting and linting workflows, carry on!
+**The honest headline is models and metrics, not raw line count.** Total YAML in `models/`
+grows, 598 → 651, because v2 asks you to declare every queryable column and because this
+project documents nearly every field with a label and a description. Strip those and the
+structural YAML shrinks by 12%. (It would be larger still without inheritance: a metric that
+is exactly `AGG(dataset.calculation)` takes its label and description from that calculation,
+so the wording is written once rather than at both levels.) Logic moves out of SQL and into declarations; it does not
+evaporate, and anyone promising that v2 means "less code" is overselling it.
 
-## 🌅 Going further
+What actually disappears is the *duplication*:
 
-> [!NOTE]
-> 🐉 Here be dragons! The following sections are for folks who are comfortable with the basics and want to explore more advanced topics. If you're just getting started, it's okay to skip these for now and come back later.
+- Six mart models whose only job was to pre-join and pre-aggregate things the engine can now do
+  at query time. The marts layer stays, as datasets in `models/marts/`.
+- Nine metric definitions that were a tenth metric plus a transformation. `food_revenue` is
+  `revenue` with a filter; `lifetime_spend` is `order_total` grouped by customer;
+  `average_order_value` is a ratio. v1 needed `type: simple`, `type: ratio` and
+  `type: derived` for those; v2 needs MetricFlow SQL at the point of use, which you can see in
+  `models/rollups/`.
 
-### ☁️ Setting up dbt Cloud Environments and Jobs
+Even the customer attributes the marts pre-computed, `customer_type` and `first_ordered_at`,
+need no model: they are window calculations on `orders`. See
+[Customer attributes are windows on orders](#customer-attributes-are-windows-on-orders).
 
-#### 🌍 Creating an Environment
+Which is the whole of the reduction, and the line it comes down to:
 
-dbt Cloud has a powerful abstraction called an Environment. An Environment in dbt Cloud is a _set of configurations_ that dbt uses when it runs your code. It includes things like what version of dbt to use, what schema to build into, credentials to use, and more. You can set up multiple environments in dbt Cloud, and each environment can have its own set of configurations. This is very useful for _running Jobs_. A Job is a set of dbt commands which run in an Environment. Understanding these two concepts is key for getting those most out of dbt Cloud, especially building a robust deployment workflow. Now that we're able to develop in our project, this section will walk you through setting up an Environment and a Job to deploy our project to production.
+> **v2 removes the need to pre-compute. It does not remove the need to prepare.**
 
-1. Go to the Deploy tab in the dbt Cloud nav bar and click `Environments`.
+In this project that is now literally true: no model pre-computes anything. Every model left is
+staging, the date spine, or a rollup downstream of the semantic layer. The six staging models do
+preparation — renaming, casting, unit conversion.
 
-2. On the Environment page, click `+ Create Environment`.
+## Queries worth trying
 
-   <img width="500" alt="create_environment" src="https://github.com/dbt-labs/jaffle-shop/assets/91998347/2fd8039a-8fde-4d7d-84c3-0a30d56fd61f">
+MetricFlow v2 is queried in SQL. Start simple:
 
-3. Name your Environment `Prod` and set it as a `Production` Environment.
-
-   <img width="391" alt="prod_env" src="https://github.com/dbt-labs/jaffle-shop/assets/91998347/845d4a31-5a39-4550-944a-ca5bb7b90e55">
-
-4. Fill out the credentials with your warehouse connection details, in real production you'll want to make a Service Account or similar and only give access to the production schema to that user, so that only dbt Cloud Jobs can build into production. For this demo project, it's okay to just use your account credentials.
-
-> [!IMPORTANT]
-> This project's `dbt_project.yml` sets `require-dbt-version: ">=2.0.0"`, so make sure the Environment's dbt version is set to a dbt v2.0.0+ release. An Environment pinned to a dbt Core v1.x version will fail the version check when it tries to run this project.
-
-5. Set the `branch` that this Environment runs on to `main`, then the schema that this Environment builds into to `prod`. This ensures that Jobs configured in this Environment always build into the `prod` schema and run on the `main` branch which we've protected as our production branch.
-
-   <img width="500" alt="custom_branch_main" src="https://github.com/dbt-labs/jaffle-shop/assets/91998347/163764c6-bc3c-490b-b262-47e6c71553c9">
-
-6. Click `Save`.
-
-#### 🛠️ Creating a Job
-
-Now we'll create a Job to deploy our project to production. This Job will run the `dbt build` command in the `prod` Environment we just created.
-
-1. Go to the `Prod` Environment you just created.
-
-2. Click `+ Create Job` and choose `Deploy Job` as the Job type.
-
-   <img width="500" alt="create_job" src="https://github.com/dbt-labs/jaffle-shop/assets/91998347/9eda2a35-edac-4ad5-b5f4-d273ab3e5351">
-
-3. Name your Job `Production Build`.
-
-4. You can otherwise leave the defaults in place and just click `Save`.
-
-5. Click into your newly created Job and click `Run Now` in the top right corner.
-
-   <img width="500" alt="run_now" src="https://github.com/dbt-labs/jaffle-shop/assets/91998347/78cbf863-619a-4213-babe-d26b94363e84">
-
-6. This will kick off a Job to build your project in the `Prod` Environment, which will build into the `prod` schema in your warehouse.
-
-7. Go check out the `prod` schema in your `jaffle_shop` database on your warehouse, you should see the project's models built there!
-
-> [!TIP]
-> If you're working in the dbt Cloud IDE, make sure to turn on the 'Defer to staging/production' toggle once you've done this. This will ensure that only modified code is run when you run commands in the IDE, compared against the Production environment you just set up. This will save you significant time and resources!
-
-<img width="500" alt="Screenshot 2024-04-09 at 7 44 36 PM" src="https://github.com/dbt-labs/jaffle-shop/assets/91998347/9cdba3b0-6c64-4c40-8380-80c0ec619214">
-
-> [!TIP]
-> Working locally with the dbt CLI? You get the same benefit automatically. Since this project's `dbt_project.yml` has `dbt-cloud.project-id` set and dbt can see your `~/.dbt/dbt_cloud.yml` credentials, dbt downloads your Production environment's manifest and defers to it by default — no need to fetch or place a manifest yourself. Pass `--no-defer` if you want to opt out and run everything from scratch.
-
-#### 🗺️ Explore your DAG
-
-From here, you should be able to use dbt Explorer (in the `Explore` tab of the dbt Cloud nav bar) to explore your DAG! Explorer is populated with metadata from your designated Production and Staging Environments, so you can see the lineage of your project visually, and much more.
-
-<img width="991" alt="explorer" src="https://github.com/dbt-labs/jaffle-shop/assets/91998347/68b98e29-0e10-461b-80e5-e7665b010c07">
-
-### 🏭 Working with a larger dataset
-
-There are two ways to work with a larger dataset than the default one year of data that comes with the project:
-
-1. **Load the data from S3** which will let you access the canonical 6 year dataset the project is tested against.
-
-2. **Generate via [`jafgen`](https://github.com/dbt-labs/jaffle-shop-generator) and seed the data with dbt Core** which will allow you to generate up to 10 years of data.
-
-#### 💾 Load the data from S3
-
-To load the data from S3, consult the [dbt Documentation's Quickstart Guides](https://docs.getdbt.com/guides) for your data platform to see how to copy data from an S3 bucket to your warehouse. The S3 bucket URIs of the tables you want to copy into your `raw` schema are:
-
-| table name        | S3 URI                                                           | Direct Download Link                                                                                     | Schema                                                                                                    |
-|-------------------|------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------|
-| `raw_customers` | `s3://dbt-tutorial-public/long_term_dataset/raw_customers.csv` | [Download](https://dbt-tutorial-public.s3.us-west-2.amazonaws.com/long_term_dataset/raw_customers.csv) | `(id text, name text)` |
-| `raw_orders` | `s3://dbt-tutorial-public/long_term_dataset/raw_orders.csv` | [Download](https://dbt-tutorial-public.s3.us-west-2.amazonaws.com/long_term_dataset/raw_orders.csv) | `(id text, customer text, ordered_at datetime, store_id text, subtotal int, tax_paid int, order_total int)` |
-| `raw_order_items` | `s3://dbt-tutorial-public/long_term_dataset/raw_order_items.csv` | [Download](https://dbt-tutorial-public.s3.us-west-2.amazonaws.com/long_term_dataset/raw_order_items.csv) | `(id text, order_id text, sku text)` |
-| `raw_products` | `s3://dbt-tutorial-public/long_term_dataset/raw_products.csv` | [Download](https://dbt-tutorial-public.s3.us-west-2.amazonaws.com/long_term_dataset/raw_products.csv) | `(sku text, name text, type text, price int, description text)` |
-| `raw_supplies` | `s3://dbt-tutorial-public/long_term_dataset/raw_supplies.csv` | [Download](https://dbt-tutorial-public.s3.us-west-2.amazonaws.com/long_term_dataset/raw_supplies.csv) | `(id text, name text, cost int, perishable boolean, sku text)` |
-| `raw_stores` | `s3://dbt-tutorial-public/long_term_dataset/raw_stores.csv` | [Download](https://dbt-tutorial-public.s3.us-west-2.amazonaws.com/long_term_dataset/raw_stores.csv) | `(id text, name text, opened_at datetime, tax_rate float)` |
-
-#### 🌱 Generate via `jafgen` and seed the data with dbt Core
-
-You'll need to be working on the command line for this option. If you're more comfortable working via web apps, the above method is the path you'll need. [`jafgen`](https://github.com/dbt-labs/jaffle-shop-generator) is a simple tool for generating synthetic Jaffle Shop data that is maintained on a volunteer-basis by dbt Labs employees. This project is more interesting with a larger dataset generated and uploaded to your warehouse. 6 years is a nice amount to fully observe trends like growth, seasonality, and buyer personas that exist in the data. Uploading this amount of data requires a few extra steps, but we'll walk you through them. If you have a preferred way of loading CSVs into your warehouse or an S3 bucket, that will also work just fine, the generated data is just CSV files.
-
-> [!TIP]
-> If you'd like to explore further on the command line, but are a little intimidated by the terminal, we've included configuration for a _task runner_ called, fittingly, `task`. It's a simple way to run the commands you need to get started with dbt. You can install it by following the instructions [here](https://taskfile.dev/#/installation). We'll call out the `task` based alternative to each command below that provides an 'easy button'. It's a useful tool to have installed regardless.
-
-1. Create a `profiles.yml` file in the root of your project. This file is already `.gitignore`d so you can keep your credentials safe. If you'd prefer you can instead set up a `profiles.yml` file at the `~/.dbt/profiles.yml` path instead to be extra sure you don't accidentally commit the file.
-
-2. [Add a profile for your warehouse connection in this file](https://docs.getdbt.com/docs/core/connect-data-platform/connection-profiles#connecting-to-your-warehouse-using-the-command-line) and add this configuration to your `dbt_project.yml` file as a top-level key called `profile` e.g. `profile: my-profile-name`.
-
-> [!IMPORTANT]
-> If you do decide to use `task` there is a super-task (`task load`) that will do all of the below steps for you. Just run `task load YEARS=[integer of years to generate]` e.g. `task load YEARS=4` to perform all the commands necessary to generate and seed the data once your `profiles.yml` file is set up.
-
-3. Create a new virtual environment in your project (I like to call mine `.venv`) and activate it, then install the project's dependencies in it. This will install the `jafgen` tool which you can use to generate the larger datasets. Then install dbt. We install dbt temporarily because by connecting directly to your warehouse, it can upload larger file sizes than the dbt Cloud server[^1]. You can do this manually or with `task`:
-
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-python3 -m pip install -r requirements.txt
-python3 -m pip install dbt
+```sql
+SELECT location.location_name, AGG(orders), AGG(revenue)
+FROM sales
+GROUP BY ALL
 ```
 
-**OR**
+Then the things v1 made hard:
 
-```bash
-task venv
-task install
+```sql
+-- One query, two fact tables. Revenue lives in order_items, cost lives in
+-- orders; the constellation joins them on whatever you group by.
+SELECT ordered_on.month, AGG(revenue), AGG(order_cost), AGG(order_gross_profit)
+FROM sales GROUP BY ALL
+
+-- A one-to-many relationship, counted once per line item rather than once
+-- per order. The compiler adds fan-out protection.
+SELECT AGG(items.revenue) FROM orders
+
+-- Window functions over an aggregate. `PARTITION BY EXCLUDING` means
+-- "partition by every other key the query groups by", so one definition
+-- serves any breakdown.
+SELECT ordered_on.month, AGG(revenue_growth_mom), AGG(cumulative_revenue_by_month)
+FROM order_items GROUP BY ALL
+
+-- Two-level aggregation: sum revenue per customer, then average it.
+SELECT AGG(avg_revenue_per_customer) FROM order_items
+
+-- Customer attributes computed from their orders, with no mart: windows on
+-- orders, read through the customer entity.
+SELECT customer.type, YEAR(customer.first_ordered_at) AS cohort,
+       AGG(customers), AGG(revenue)
+FROM sales GROUP BY ALL
+
+-- Fill the gaps against the date spine, so days without orders still appear.
+SELECT ordered_on.day, COALESCE(AGG(revenue), 0)
+FROM order_items GROUP BY ALL
+ORDER BY ordered_on.day WITH FILL
 ```
 
-> [!NOTE]
-> Because you have an active virtual environment, this new install of `dbt` should take precedence in your [`$PATH`]($PATH`). If you're not familiar with the `PATH` environment variable, just think of this as the order in which your computer looks for commands to run. What's important is that it will look in your active virtual environment first, so when you run `dbt`, it will use the `dbt` you just installed in your virtual environment.
+## Modeling choices and limits
 
-5. Run `jafgen` and `seed` the data it generates.
+Some of what's here is the spec; some is judgement. The alternatives were reasonable too, so the
+reasoning sits in comments next to each decision.
 
-To generate 6 years of data:
+The limits this project runs into, each covered below:
 
-```bash
-jafgen 6
-rm -rf seeds/jaffle-data
-mv jaffle-data seeds
-dbt seed --full-refresh --vars '{"load_source_data": true}'
+- **A constellation can't hold a window at query grain**, so window metrics live on datasets. See
+  [Window metrics live on datasets](#window-metrics-live-on-datasets-not-the-constellation).
+- **`FILTER` over a constellation can only use roles**, so `large_orders` stays a defined metric.
+  Same section.
+- **An entity source must match one row per key, and nothing checks it.** A source with many
+  rows per key multiplies metrics without an error. See
+  [Customer attributes are windows on orders](#customer-attributes-are-windows-on-orders).
+
+### `customer` is an entity; `location` is not
+
+A relationship can target an entity or a dataset, and `orders` does one of each so you can compare
+them side by side. You do **not** need an entity to express what v1 did with
+`entity: {type: primary/foreign}` — a dataset relationship compiles to the same join and yields the
+same dimensions. An entity earns its keep when the concept outgrows one table, when you want
+attribute names that outlive the schema (`customer.name`, not `customer.customer_name`), or when
+several facts must agree on it. Here it does all three: `customer` is sourced from *two* datasets,
+`customers` for the name and `orders` for the derived attributes, and a query joins only the
+sources it reads. [`models/entities/customer.yml`](models/entities/customer.yml) has the full
+argument.
+
+### Self-relationships are the role system, not the entity
+
+`locations.location` looks redundant. It exists because a constellation role typed `REF(...)`
+must be provided by a relationship, and a fact that *is* the referenced thing still has to point
+at it. Not caused by the entity — `locations` has no entity in sight.
+
+`customers.customer` is the same shape but is now **dead**: it was needed when `customers` was a
+fact of the constellation, and since it stopped being one nothing reads it. Removing it changes
+no result. Nothing tells you that — which is the same blind spot as a role assignment that stops
+resolving, and worth knowing if you move facts around.
+
+### Columns are declared only where a query names them
+
+Calculations can read columns that `columns:` never declares, so `subtotal_cents` and friends feed
+the dollar calculations while staying out of the query surface. `columns:` is an exposure list more
+than a documentation list.
+
+### Window metrics live on datasets, not the constellation
+
+A constellation can't hold a window at query grain, so cumulative revenue and M/M growth are
+calculations on `order_items`. Related: `FILTER` over a constellation can only use roles, which is
+why `food_revenue` can be filtered at query time (`product` is a role) but `large_orders` can't
+(`order_total` is a plain column) and stays a defined metric.
+
+### Customer attributes are windows on orders
+
+The customers mart materialised a few aggregates over a customer's orders that you **group by**,
+not aggregate:
+
+- `customer_type`: `'returning'` if the customer has more than one order
+- `first_ordered_at` / `last_ordered_at`
+
+`AGG(...)` can't produce these: grouping by `AGG(...) > 1` gives one value for the whole query,
+not one per customer. A row-level window can. Each is a calculation on `orders`, partitioned by
+customer:
+
+```yaml
+- name: customer_lifetime_orders
+  expr: COUNT(*) OVER (PARTITION BY customer_id)
+- name: customer_type
+  expr: CASE WHEN customer_lifetime_orders > 1 THEN 'returning' ELSE 'new' END
 ```
 
-**OR**
+The window runs over the whole dataset before a query's `WHERE`, so a customer's type stays a
+lifetime fact under any filter. The `customer` entity reads these from `orders`, limited to each
+customer's first order, because an entity source must match one row per key:
 
-```bash
-task gen YEARS=6
-task seed
+```yaml
+- dataset: orders
+  on: customer_id = :id AND customer_order_number = 1
 ```
 
-6. Remove the `jaffle-data` folder. If you don't plan to keep developing locally with the dbt CLI, you can also uninstall the temporary dbt installation, delete your `profiles.yml` file, and remove the `profile` key from `dbt_project.yml`. You should also delete the `jaffle-data` path from the `seeds:` config in your `dbt_project.yml`.
+Leave out the `customer_order_number = 1` condition and every order matches. Nothing errors, but
+metrics grouped by `customer.type` are multiplied many times over.
 
-**OR**
+The `customers` metric is counted the same way: on `orders`, at each customer's first order, so it
+slices by first-order date and by the shop of that order.
 
-```bash
-task clean
-```
+The windows are
+recomputed on every query. On a large orders table, a pre-computed model may still be worth it
+for speed, but it is no longer needed to express them.
 
-You now have a much more interesting and expansive dataset in your `raw` schema to build with! You should now run a `dbt build` to build the project with the new data into your dev schema or trigger your `Production Build` Job in dbt Cloud to build the project in your `prod` schema.
+### How far you could go, and why we didn't
 
-### 🔍 Pre-commit and SQLFluff
+A dataset's source can be a dbt `source()` rather than a `ref()`, calculations render project macros
+like `cents_to_dollars`, and a calculation can serve as the dataset key. Put together, the `stg_*`
+layer is dissolvable: datasets could read the raw tables directly and this project could show *zero*
+business models. That was tested, and returns identical numbers.
 
-There's an optional tool included with the project called `pre-commit`.
+It isn't what the project does, because the mart models and the staging models are redundant for
+different reasons. The mart models pre-computed, and v2 computes at query time. Staging *prepares* — renaming,
+casting, unit conversion — and moving that into the semantic layer gives up unit tests, build-time
+schema failure, consumers that aren't MetricFlow, and materialization. Hence the rule the project
+follows:
 
-[pre-commit](https://pre-commit.com/) automatically runs a suite of of processes on your code, like linters and formatters, when you commit. If it finds an issue and updates a file, you'll need to stage the changes and commit them again (the first commit will not have gone through because pre-commit found and fixed an issue). The outcome of this is that your code will be more consistent automatically, and everybody's changes will be running through the same set of processes. We recommend it for any project.
+> **v2 removes the need to pre-compute. It does not remove the need to prepare.**
 
-You can see the configuration for pre-commit in the `.pre-commit-config.yaml` file. It's installed as part of the project's `requirements.txt`, but you'll need to opt-in to using it by running `pre-commit install`. This will install _git hooks_ which run when you commit. You can also run the checks manually with `pre-commit run --all-files` to see what it does without making a commit.
+## The glossary
 
-At present the following checks are run:
+The jaffle shop's own business context is published *with* the semantic layer as a page —
+[`glossary`](models/pages/glossary.md), covering what each metric means and where two of them
+disagree. Pages are for the people and agents querying the data, so the glossary is the only one;
+everything about the spec itself lives in this README.
 
-- `ruff` - an incredibly fast linter and formatter for Python, in case you add any Python models
-- `check-yaml` - which validates YAML files
-- `end-of-file-fixer` - which ensures all files end with a newline
-- `trailing-whitespace` - which trims trailing whitespace from files
+## Join the private preview
 
-At present, the popular SQL linter and formatter SQLFluff doesn't play nicely with the dbt Cloud IDE or dbt Cloud-hosted workflows, so we've omitted it from this project _for now_. If you'd like auto-formatting and linting for SQL, check out dbt v2's built-in static analysis and linting when working with the local dbt CLI.
-
-We have kept a `.sqlfluff` config file to show what that looks like, and to future proof the repo for teams who want it.
-
-[^1]: Again, I can't emphasize enough that you should not use dbt and seeds for data loading in a production project. This is just for convenience within this learning project.
+MetricFlow v2 on the dbt platform is in private preview. Preview participants get onboarding
+onto the platform and the full v2 docs. To join, email
+[zachary.mandell@dbtlabs.com](mailto:zachary.mandell@dbtlabs.com).

@@ -1,0 +1,116 @@
+semantics:
+  constellations:
+    # `sales` unions the three fact tables of the jaffle shop on a common set of
+    # roles, so a single query can mix metrics that live in different tables —
+    # `order_gross_profit` reads revenue from order_items and cost from orders,
+    # joined on whatever the query groups by.
+    - name: sales
+      label: Sales
+      description: Orders, order items and customer lifetime value, queryable as one table.
+
+      roles:
+        - name: ordered_at
+          label: Ordered At
+          description: >-
+            When the activity happened: an order's timestamp or a line item's. A
+            customer is counted at their first order.
+          datatype: TIMESTAMP
+        - name: ordered_on
+          label: Ordered On
+          description: >-
+            The calendar day the activity happened. A reference to the date spine,
+            so queries can group by `ordered_on.month` or fill gaps with `WITH FILL`.
+          datatype: REF(calendar)
+        - name: customer
+          label: Customer
+          description: The customer the activity belongs to.
+          datatype: REF(customer)
+        - name: location
+          label: Location
+          description: The shop the order was placed at. Only orders carry one.
+          datatype: REF(locations)
+        - name: product
+          label: Product
+          description: The product that was ordered. Only line items carry one.
+          datatype: REF(products)
+
+      facts:
+        - dataset: orders
+          roles:
+            - { name: ordered_at, expr: ordered_at }
+            - { name: ordered_on, expr: ordered_on }
+            - { name: customer, expr: customer }
+            - { name: location, expr: location }
+        - dataset: order_items
+          roles:
+            - { name: ordered_at, expr: ordered_at }
+            - { name: ordered_on, expr: ordered_on }
+            # Line items reach the customer through their order.
+            - { name: customer, expr: order.customer }
+            - { name: location, expr: order.location }
+            - { name: product, expr: product }
+        # Locations carry no activity date, only the `location` role, so
+        # location metrics slice by shop but not by time.
+        - dataset: locations
+          roles:
+            - { name: location, expr: location }
+
+      metrics:
+        # Most of these carry no label or description, which is not an
+        # oversight: a metric that is exactly `AGG(dataset.calculation)`
+        # inherits both from the calculation it wraps. The wording lives once,
+        # on the calculation, and the metric picks it up. Only metrics that add
+        # meaning of their own — `order_gross_profit` spans two facts — declare
+        # their own.
+        #
+        # --- Orders ---------------------------------------------------------
+        - name: orders
+          expr: AGG(orders.order_count)
+        - name: new_customer_orders
+          expr: AGG(orders.new_customer_order_count)
+        - name: large_orders
+          expr: AGG(orders.large_order_count)
+        - name: food_orders
+          expr: AGG(order_items.food_order_count)
+        - name: drink_orders
+          expr: AGG(order_items.drink_order_count)
+        - name: order_total
+          expr: AGG(orders.order_total_amount)
+        - name: subtotal
+          expr: AGG(orders.subtotal_amount)
+        - name: tax_paid
+          expr: AGG(orders.tax_paid_total)
+        - name: order_cost
+          label: Order Cost
+          description: The cost for each order item. Cost is calculated as a sum of the supply cost for each order item.
+          expr: AGG(order_items.supply_cost_total)
+
+        # --- Order items ----------------------------------------------------
+        - name: revenue
+          expr: AGG(order_items.revenue)
+        - name: median_revenue
+          label: Median Revenue
+          description: The median revenue generated for each order item. Excludes tax.
+          expr: AGG(order_items.median_revenue)
+
+        # --- Customers ------------------------------------------------------
+        # Counted on orders, each customer at their first order, so a
+        # customer's time and shop are those of that order.
+        - name: customers
+          expr: AGG(orders.customer_count)
+
+        # --- Locations ------------------------------------------------------
+        - name: average_tax_rate
+          label: Average Tax Rate
+          description: Average tax rate.
+          expr: AGG(locations.average_tax_rate)
+
+        # --- Spanning two fact tables ----------------------------------------
+        # The one derived metric that has to be defined here: revenue lives in
+        # order_items and cost in orders, so it cannot be written as a filter
+        # or ratio over a single metric at query time.
+        # Spans two fact tables: revenue from order_items, cost from orders.
+        - name: order_gross_profit
+          label: Order Gross Profit
+          description: Gross profit from each order.
+          expr: AGG(revenue) - AGG(order_cost)

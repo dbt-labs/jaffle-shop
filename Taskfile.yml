@@ -6,6 +6,12 @@ vars:
   YEARS: 6
 
 tasks:
+  # Install the pinned MetricFlow sidecar and print the line to export.
+  # Needed until dbt's own sidecar pin reaches 0.5.8; see scripts/sidecar.sh.
+  sidecar:
+    cmds:
+      - ./scripts/sidecar.sh
+
   venv:
     cmds:
       - python3 -m venv .venv

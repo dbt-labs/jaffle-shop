@@ -1,0 +1,30 @@
+# Copy me to profiles.yml:  cp profiles.yml.example profiles.yml
+#
+# profiles.yml is gitignored, so anything you put there stays local. Keep it that way:
+# never paste a password or key into it. The snowflake target below shows the pattern —
+# every value comes from the environment, so the file itself holds no secrets.
+default:
+  target: dev
+  outputs:
+    dev:
+      type: duckdb
+      path: jaffle.duckdb
+      schema: main
+      threads: 4
+    # An example of pointing the project at a real warehouse: `--target snowflake`.
+    # Every value comes from the environment (a gitignored .env, loaded with
+    # `set -a; . ./.env; set +a`), so no secret lives in this file. Key pair sign-in: the key
+    # stays in its own file, outside the project. Nothing in the semantic layer is
+    # warehouse-specific; this target is only here as a worked example.
+    snowflake:
+      type: snowflake
+      account: "{{ env_var('SNOWFLAKE_ACCOUNT') }}"
+      user: "{{ env_var('SNOWFLAKE_USER') }}"
+      private_key_path: "{{ env_var('SNOWFLAKE_PRIVATE_KEY_PATH') }}"
+      private_key_passphrase: "{{ env_var('SNOWFLAKE_PRIVATE_KEY_PASSPHRASE', '') }}"
+      role: "{{ env_var('SNOWFLAKE_ROLE') }}"
+      warehouse: "{{ env_var('SNOWFLAKE_WAREHOUSE') }}"
+      database: "{{ env_var('SNOWFLAKE_DATABASE') }}"
+      # Models build here; seeds go to the database's `raw` schema (macros/generate_schema_name.sql).
+      schema: "{{ env_var('SNOWFLAKE_SCHEMA', 'jaffle_v2') }}"
+      threads: 8

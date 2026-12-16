@@ -2,7 +2,8 @@ version: 2
 
 sources:
   - name: ecom
-    schema: raw
+    # Where the seeds load: see `seeds:` in dbt_project.yml.
+    schema: "{{ target.schema ~ '_raw' if target.type == 'snowflake' else 'raw' }}"
     description: E-commerce data for the Jaffle Shop
     tables:
       - name: raw_customers
